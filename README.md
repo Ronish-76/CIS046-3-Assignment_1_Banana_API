@@ -47,6 +47,19 @@ sequenceDiagram
 ### Why the Solution Stays on the Backend
 In a naive single-tier application, fetching the Banana API directly from the browser would expose `solution` in client-side network tools or JavaScript variables (inspect element cheating). By using our **Express server as a proxy and validation authority**, the client never learns the solution until after an answer is submitted.
 
+### Controller-Service-Repository (CSR) Layer Architecture
+The backend separates HTTP transport, domain rules, and MongoDB persistence cleanly:
+
+```mermaid
+flowchart LR
+    Client["Client UI (game.js / InputController / AudioController)"] -->|"HTTP + Session Cookie"| MW["Middleware (auth.middleware.js / validate.middleware.js)"]
+    MW --> Ctrl["Controllers (auth / game / profile / admin)"]
+    Ctrl --> Svc["Services (AuthService / BananaApiService / GameEngineService / StatsService)"]
+    Svc --> Repo["Repositories (UserRepository / ScoreRepository)"]
+    Repo --> DB[("MongoDB Atlas")]
+    Svc -->|"HTTPS Primary -> HTTP Mirror -> Cache"| ExtAPI["Marc Conrad Banana API & marc_cache.json"]
+```
+
 ---
 
 ## 📡 External Banana API Reference
@@ -99,9 +112,19 @@ http://localhost:3000
 
 ---
 
+## 🧪 Automated Unit & Integration Tests
+
+Run the automated test suite using Node's native test runner (`node:test`):
+```bash
+npm test
+```
+The suite in [`tests/app.test.js`](tests/app.test.js) verifies scrypt password hashing, RBAC middleware (`requireAuth`, `requireRole`), Marc Conrad API offline cache failover, server-side solution hiding, streak multipliers, `999` auto-timeout handling, and payload validation.
+
+---
+
 ## 🧪 Testing Error Scenarios (Assignment Requirement)
 
 To fulfill the requirement: *"Test a failure or unavailable-service scenario"*:
-1. Click the **"⚡ Simulate API Failure: OFF"** button in the top system ribbon to toggle failure simulation on.
+1. Click the **"⚡ Simulate API Failure: OFF"** button in the top system ribbon (or Admin portal) to toggle failure simulation on.
 2. Click **"New Puzzle"** or **"Start Game"**.
-3. Observe how the application gracefully catches the failure, displays a clear warning to the user, and offers an **"Offline Fallback"** option so gameplay is never broken.
+3. Observe how the application gracefully catches the failure, displays a clear warning to the user, and falls back to the 20 authentic cached Marc Conrad puzzles so gameplay is never broken.

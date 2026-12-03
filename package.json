@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon --config nodemon.json src/server.js",
-    "seed:cache": "node src/scripts/seedMarcCache.js"
+    "seed:cache": "node src/scripts/seedMarcCache.js",
+    "test": "node --test tests/app.test.js"
   },
   "keywords": [],
   "author": "",
