@@ -17,7 +17,7 @@ class AudioController {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -27,119 +27,159 @@ class AudioController {
   }
 
   /**
-   * Correct Answer: Dual sine wave chime (587Hz -> 880Hz)
+   * Shared oscillator helper to synthesize shaped Web Audio tones cleanly.
+   */
+  _playTone({
+    type = 'sine',
+    freqStart,
+    freqEnd = null,
+    delay = 0,
+    duration = 0.2,
+    gainPeak = 0.25,
+    filterFreq = null
+  }) {
+    if (this.isMuted) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const startTime = this.ctx.currentTime + delay;
+    const stopTime = startTime + duration;
+
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, startTime);
+    if (freqEnd !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), stopTime);
+    }
+
+    gain.gain.setValueAtTime(0.001, startTime);
+    gain.gain.linearRampToValueAtTime(gainPeak, startTime + Math.min(0.015, duration * 0.2));
+    gain.gain.exponentialRampToValueAtTime(0.001, stopTime);
+
+    if (filterFreq) {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(filterFreq, startTime);
+      osc.connect(filter);
+      filter.connect(gain);
+    } else {
+      osc.connect(gain);
+    }
+
+    gain.connect(this.ctx.destination);
+    osc.start(startTime);
+    osc.stop(stopTime + 0.01);
+  }
+
+  /**
+   * Correct Answer: Bright ascending major chime (D5 -> F#5 -> A5 -> D6)
    */
   playSuccess() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-
-    const now = this.ctx.currentTime;
-
-    // Tone 1: 587 Hz (D5)
-    const osc1 = this.ctx.createOscillator();
-    const gain1 = this.ctx.createGain();
-    osc1.type = 'sine';
-    osc1.frequency.setValueAtTime(587.33, now);
-    gain1.gain.setValueAtTime(0.15, now);
-    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-
-    osc1.connect(gain1);
-    gain1.connect(this.ctx.destination);
-    osc1.start(now);
-    osc1.stop(now + 0.35);
-
-    // Tone 2: 880 Hz (A5) with slight offset
-    const osc2 = this.ctx.createOscillator();
-    const gain2 = this.ctx.createGain();
-    osc2.type = 'sine';
-    osc2.frequency.setValueAtTime(880, now + 0.08);
-    gain2.gain.setValueAtTime(0.18, now + 0.08);
-    gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-
-    osc2.connect(gain2);
-    gain2.connect(this.ctx.destination);
-    osc2.start(now + 0.08);
-    osc2.stop(now + 0.45);
+    const notes = [587.33, 739.99, 880.0, 1174.66];
+    notes.forEach((freq, idx) => {
+      this._playTone({
+        type: idx === notes.length - 1 ? 'triangle' : 'sine',
+        freqStart: freq,
+        delay: idx * 0.065,
+        duration: idx === notes.length - 1 ? 0.38 : 0.2,
+        gainPeak: 0.3
+      });
+    });
   }
 
   /**
-   * Incorrect Answer: Low-frequency sawtooth buzz (130Hz)
+   * Incorrect Answer: Noticeable two-pulse descending game buzzer
    */
   playError() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(130.81, now);
-    osc.frequency.linearRampToValueAtTime(95, now + 0.3);
-
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.3);
+    this._playTone({
+      type: 'sawtooth',
+      freqStart: 310,
+      freqEnd: 220,
+      delay: 0,
+      duration: 0.18,
+      gainPeak: 0.28,
+      filterFreq: 950
+    });
+    this._playTone({
+      type: 'sawtooth',
+      freqStart: 245,
+      freqEnd: 150,
+      delay: 0.16,
+      duration: 0.3,
+      gainPeak: 0.3,
+      filterFreq: 850
+    });
   }
 
   /**
-   * Countdown Tick: Short high-pitch click
+   * Time Expired: Distinct 3-step descending alarm
    */
-  playTick() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(1200, now);
-    gain.gain.setValueAtTime(0.05, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.04);
+  playTimeout() {
+    const tones = [523.25, 392.0, 261.63];
+    tones.forEach((freq, idx) => {
+      this._playTone({
+        type: 'square',
+        freqStart: freq,
+        freqEnd: freq * 0.88,
+        delay: idx * 0.12,
+        duration: 0.14,
+        gainPeak: 0.22,
+        filterFreq: 1200
+      });
+    });
   }
 
   /**
-   * Streak / Level Up: Ascending 3-tone arpeggio
+   * Timer Tick: Audible clock tick every second, escalating to an urgent warning beep in final 5s
+   */
+  playTick(isUrgent = false) {
+    if (isUrgent) {
+      this._playTone({
+        type: 'triangle',
+        freqStart: 1320,
+        freqEnd: 1050,
+        delay: 0,
+        duration: 0.09,
+        gainPeak: 0.26
+      });
+      this._playTone({
+        type: 'sine',
+        freqStart: 1567.98,
+        delay: 0.08,
+        duration: 0.09,
+        gainPeak: 0.22
+      });
+      return;
+    }
+
+    this._playTone({
+      type: 'triangle',
+      freqStart: 960,
+      freqEnd: 540,
+      delay: 0,
+      duration: 0.045,
+      gainPeak: 0.14
+    });
+  }
+
+  /**
+   * Streak / Level Up: Celebratory 5-note ascending fanfare
    */
   playStreakBonus() {
-    if (this.isMuted) return;
-    this.init();
-    if (!this.ctx) return;
-
-    const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
-    const now = this.ctx.currentTime;
-
+    const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
     notes.forEach((freq, idx) => {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      const time = now + (idx * 0.06);
-
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, time);
-      gain.gain.setValueAtTime(0.14, time);
-      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.25);
-
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(time);
-      osc.stop(time + 0.25);
+      this._playTone({
+        type: idx >= 3 ? 'triangle' : 'sine',
+        freqStart: freq,
+        delay: idx * 0.06,
+        duration: idx === notes.length - 1 ? 0.42 : 0.22,
+        gainPeak: 0.3
+      });
     });
   }
 }
 
 // Global Singleton
 window.audioController = new AudioController();
-

@@ -176,6 +176,7 @@ class GameEngine {
   }
 
   async fetchNewPuzzle(forceOffline = false) {
+    window.audioController.init();
     this.stopTimer();
     this.showView(this.dom.loadingCard);
     this.inputController.clear();
@@ -227,8 +228,8 @@ class GameEngine {
       this.timeRemainingSeconds -= 1;
       this.renderTimer();
 
-      if (this.timeRemainingSeconds <= 3 && this.timeRemainingSeconds > 0) {
-        window.audioController.playTick();
+      if (this.timeRemainingSeconds > 0) {
+        window.audioController.playTick(this.timeRemainingSeconds <= 5);
       }
 
       if (this.timeRemainingSeconds <= 0) {
@@ -290,6 +291,8 @@ class GameEngine {
         } else {
           window.audioController.playSuccess();
         }
+      } else if (result.isTimedOut) {
+        window.audioController.playTimeout();
       } else {
         window.audioController.playError();
       }
