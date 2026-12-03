@@ -2,7 +2,7 @@
 
 **Course:** CIS046-3 Software for Enterprise  
 **Assessment:** Assignment 1 (Distributed Architecture & Four Enterprise Themes)  
-**Author:** Individual Assignment  
+**Author:** Ronish Maharjan
 
 ---
 
